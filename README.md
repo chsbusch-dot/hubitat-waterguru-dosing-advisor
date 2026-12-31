@@ -83,7 +83,10 @@ dosing-sequence drawings.
 
 ## Quick start
 
-1. Install and set up the [WaterGuru Integration](https://github.com/bdwilson/hubitat/tree/master/WaterGuru).
+1. Install and set up version 2.4.5 or newer of the
+   [WaterGuru Integration](https://github.com/bdwilson/hubitat/tree/master/WaterGuru).
+   With older versions, WaterGuru reports pH only from 6.5 to 8.5 and free chlorine up to
+   10.0 ppm. See the [software guide](docs/software.md#waterguru-integration-driver).
 2. In Hubitat Package Manager, choose **Install**, then **From a URL**, and enter
    `https://raw.githubusercontent.com/chsbusch-dot/hubitat-waterguru-dosing-advisor/main/packageManifest.json`.
    The package is not in HPM's keyword search. The [software guide](docs/software.md#install) has
