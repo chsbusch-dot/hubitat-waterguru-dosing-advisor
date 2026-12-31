@@ -31,10 +31,12 @@ mesh node 42 (0x2A) and Long Range node 261 (0x0105), with the SERIAL frame chec
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import importlib.util
 import io
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -259,6 +261,52 @@ def test_analyze_reads_a_raw_log_for_the_named_plug():
         assert zc.main(["--analyze", str(FIXTURES / "zwave-20261012-plaintext.log")] + PLUG_ARGS) == 0
     row = json.loads(out.getvalue())
     assert row["frames_device"] == 3 and row["on_frame_time"] == "no start-requested log line", row
+
+
+def run_capture_offline(extra):
+    """Run main() as a capture with the websocket layer replaced, so nothing is ever opened.
+
+    Returns (exit code, stdout, number of times capture() was reached). The stand-in capture()
+    raises, which main() records as an error row in a throwaway --out-dir; every socket
+    connection attempt fails the check outright.
+    """
+    calls = []
+
+    def fake_capture(*args, **kwargs):
+        calls.append(args)
+        raise RuntimeError("stub capture: no socket in tests")
+
+    def no_socket(*args, **kwargs):
+        raise AssertionError("a test tried to open a socket")
+
+    saved = zc.capture, zc.socket.create_connection
+    zc.capture, zc.socket.create_connection = fake_capture, no_socket
+    out = io.StringIO()
+    try:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(out):
+            argv = ["--hub", "hub.invalid", "--out-dir", tmp, "--duration-min", "1", "--mode", "test"]
+            code = zc.main(argv + PLUG_ARGS + extra)
+    finally:
+        zc.capture, zc.socket.create_connection = saved
+    return code, out.getvalue(), len(calls)
+
+
+def test_without_expire_a_capture_has_no_end_date():
+    # WOR-1797: the 2026-10-13 default outlived the nightly LaunchAgent and blocked every capture.
+    assert zc.build_parser().parse_args(PLUG_ARGS).expire is None, "--expire has no default date"
+    code, out, calls = run_capture_offline([])
+    assert code == 0 and calls == 1, (code, calls, out)
+    assert "expired" not in out, out
+    assert json.loads(out)["status"] == "error", out  # the stub's refusal, recorded as a row
+
+
+def test_expire_still_ends_a_scheduled_capture():
+    today = dt.date.today()
+    code, out, calls = run_capture_offline(["--expire", (today - dt.timedelta(days=1)).isoformat()])
+    assert code == 0 and calls == 0, (code, calls, out)
+    assert "expired after" in out and "not capturing" in out, out
+    code, out, calls = run_capture_offline(["--expire", today.isoformat()])
+    assert calls == 1 and "expired" not in out, "the --expire day itself is still captured: " + out
 
 
 # --------------------------------------------------------------------------- runner

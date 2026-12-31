@@ -9,7 +9,9 @@ is a classic mesh node, without security.
 
 What it does
   * Subscribes, read-only, to two hub websockets until --until (default 20:05, so the OFF of a
-    13m 35s dose started at 19:45 is inside the window):
+    13m 35s dose started at 19:45 is inside the window), or for --duration-min minutes when that
+    is given. A manual capture outside the evening needs --duration-min: started after --until
+    it captures nothing and writes a missed_window row:
       ws://<hub>/zwaveLogsocket   the hub's Z-Wave log, in one of two formats (below)
       ws://<hub>/logsocket        the live hub log; only used to timestamp the app's ON request
                                   and the plug's OFF report, so those frames can be found
@@ -18,7 +20,9 @@ What it does
   * Writes the raw stream to <out-dir>/raw/ and appends one row per run to <out-dir>/summary.csv.
     A row is written on every path that captured nothing too (window missed because the Mac was
     asleep, socket failure, no traffic), so silence never reads as "fine".
-  * After --expire (inclusive last day) it exits at once without capturing.
+  * Only when --expire DATE is given (a scheduled run's inclusive last day): after that day it
+    exits at once without capturing. Without --expire there is no end date (the default since
+    WOR-1797: the 2026-10-13 default outlived the nightly LaunchAgent and blocked every capture).
 
 Two zwaveLogsocket formats, detected per record (a log may hold both):
   json       up to 2026-10-09: one record per transmission with "imeReport" (key "3" = ACK RSSI,
@@ -618,8 +622,12 @@ def build_parser():
     p.add_argument("--app", required=True, help="Hubitat app id of the dosing app")
     p.add_argument("--until", default="20:05",
                    help="local HH:MM to stop capturing (20:05: a 13m 35s dose started at 19:45 turns off at about 19:59)")
-    p.add_argument("--duration-min", type=float, help="capture for N minutes instead of --until")
-    p.add_argument("--expire", default="2026-10-13", help="last day to capture (inclusive)")
+    p.add_argument("--duration-min", type=float,
+                   help="capture for N minutes instead of --until; a manual daytime capture needs this, "
+                        "since without it the capture ends at --until (default 20:05)")
+    p.add_argument("--expire", default=None, metavar="YYYY-MM-DD",
+                   help="for scheduled runs: last day to capture (inclusive); after it the run exits without "
+                        "capturing. Default: no end date")
     p.add_argument("--out-dir", default=os.path.expanduser("~/Library/Logs/wgda-zwave"))
     p.add_argument("--mode", default="nightly")
     p.add_argument("--stop-on-first-frame", action="store_true",
@@ -643,7 +651,7 @@ def main(argv=None):
         return 0
 
     now = dt.datetime.now()
-    if now.date() > dt.date.fromisoformat(args.expire):
+    if args.expire is not None and now.date() > dt.date.fromisoformat(args.expire):
         print("{} expired after {}; not capturing".format(now.isoformat(timespec="seconds"), args.expire))
         return 0
 
