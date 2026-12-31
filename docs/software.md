@@ -36,8 +36,21 @@ This app does not talk to WaterGuru itself. It reads the device that the
 [WaterGuru Integration](https://github.com/bdwilson/hubitat/tree/master/WaterGuru) creates (the
 *WaterGuru Integration Driver*), so install and set that up first, following its own instructions.
 
-- **Version.** 2.4.4 or newer is recommended. It publishes `cassetteDaysLeft`, which this app uses
-  for the cassette line. With an older version the app falls back to WaterGuru's own cassette text.
+- **Version.** 2.4.5 or newer is recommended. Starting with 2.4.5, the integration asks WaterGuru
+  for the actual readings. WaterGuru limits the readings it sends to older versions. It reports
+  free chlorine up to 10.0 ppm, pH from 6.5 to 8.5 and saturation index from -1 to 1.
+
+  If the pH is above 8.5, the app receives 8.5. If it's below 6.5, the app receives 6.5.
+  The advice shows the value the app receives. With **Use WaterGuru advice** off, the app
+  calculates too little acid when the actual pH is above 8.5.
+
+  At the default settings of 6.8 / 8.2, **Block dosing below pH / above pH** still keeps the
+  pump off because both 6.5 and 8.5 fall outside that range. The check can miss a low pH
+  only if you set the lower limit to 6.5 or lower. It can miss a high pH only if you set the
+  upper limit to 8.5 or higher.
+
+  Version 2.4.4 added `cassetteDaysLeft`, which the app uses for the cassette line. With older
+  versions, the app uses WaterGuru's own cassette text.
 - **What this app reads.** `freeChlorine`, `pH`, `cyanuricAcid`, `totalAlkalinity`,
   `calciumHardness`, the matching `*Target` attributes, `poolVolume`, `chlorineProductPct`,
   `acidType`, `doseAdvice` and `LastMeasurement`, plus the cassette attributes when present.
@@ -311,7 +324,9 @@ when that sample is at most 48 hours older; without one, only the 0.0 check appl
 SLAM night, such as FC 6.0 one evening and 5.2 the next, still pumps the capped dose. Since
 2.5.1 SLAM mode is off by default: only a saved "on" turns it on.
 
-WaterGuru can report a high free chlorine reading as 10.0 ppm, so a 10.0 can mean 10 or more.
+If your WaterGuru Integration is older than 2.4.5, WaterGuru caps the free chlorine reading at
+10.0 ppm. A reading of 10.0 can mean 10 or more.
+See [WaterGuru Integration](#waterguru-integration-driver).
 Since 2.5.3, outside SLAM no dose aims above 10 ppm. A higher FC target, whether a manual target or
 the CYA based one (0.115 x CYA is above 10 from a CYA of 87), is capped to 10.0 ppm at the time the
 dose is worked out, so a target saved above 10 before 2.5.3 is capped too. The FREE CHLORINE block
